@@ -1,6 +1,6 @@
 {
   "name": "troll-battle-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "Десктоп-приложение (Electron) для игры «Тролль-Баттл» — окно, которое открывает живую игру без браузера.",
   "author": {
@@ -32,7 +32,8 @@
     },
     "files": [
       "main.js",
-      "package.json"
+      "package.json",
+      "build/icon.png"
     ],
     "linux": {
       "target": [

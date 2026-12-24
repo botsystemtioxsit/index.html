@@ -22,6 +22,7 @@ function createWindow() {
     minWidth: 360,
     minHeight: 640,
     title: 'Тролль-Баттл',
+    icon: path.join(__dirname, 'build', 'icon.png'),   // значок окна (на Linux; в Windows значок берётся из exe)
     autoHideMenuBar: true, // строка меню (File/Edit/...) игре не нужна — тут её просто прячем, а не убираем совсем, Alt всё ещё её покажет при необходимости
     backgroundColor: '#0B0B0D', // совпадает с тёмным фоном классической темы игры — без этого при загрузке на миг мелькает белый экран
     webPreferences: {
