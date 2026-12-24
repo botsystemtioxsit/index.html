@@ -5857,13 +5857,14 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
         <a href="privacy.html" target="_blank" rel="noopener" style="display:inline-block; background:none; border:1px solid var(--line); color:var(--muted); font-size:11px; border-radius:8px; padding:4px 10px; text-decoration:none;">Политика конфиденциальности</a>
       </div>
       <div class="version-block">
-        <div class="v-num">MICBATTLE v0.4.60 · бета (LiveKit-ветка)</div>
+        <div class="v-num">MICBATTLE v0.4.61 · бета (LiveKit-ветка)</div>
         Бета-тест · обновлено 21.10.2026<br>
         <span style="font-size:11px;">После боя можно пожаловаться на соперника, если он перешёл грань и унижал по национальности, расе или религии: дискриминация в игре запрещена. Обычные оскорбления в бою — часть игры. Жалобы читают модераторы.</span>
       </div>
       <div style="text-align:center; margin-top:10px;">
         <button id="btn-history-toggle" style="background:none; border:1px solid var(--line); color:var(--muted); font-size:11px; border-radius:8px; padding:4px 10px; cursor:pointer;">Вся история версий</button>
         <div id="version-history-full" style="display:none; text-align:left; font-size:10.5px; color:var(--muted); margin-top:10px; line-height:1.6;">
+          v0.4.60 — Привязанная почта теперь хранится зашифрованной: вход по почте и привязка идут через защищённый сервер, а в общей базе почты открытым текстом больше нет.<br>
           v0.4.59 — Блокировка по устройству: если администрация заблокировала человека везде, его устройство тоже не пускает в игру.<br>
           v0.4.58 — После боя можно пожаловаться на соперника (угрозы, травля, дискриминация, домогательства, спам). Жалобы читают модераторы в админ-панели<br>
           v0.4.57 — Игра сама обновляется до новой версии, пока открыта: не нужно закрывать и открывать приложение. Обновление подхватывается не посреди боя, поиска соперника, входа, ожидания друга или набора текста — тогда сверху появится кнопка «Обновить сейчас»<br>
@@ -6102,6 +6103,7 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
     // после релоада страницы тут всегда молча показывалось "Не привязан",
     // даже если аккаунт был давно привязан
     window.updateGoogleAccountUI?.(window.currentPlayer?.attachedEmail);
+    if (!window.currentPlayer?.attachedEmail && window.loadOwnEmail) window.loadOwnEmail().then((em) => { if (em) { if (window.currentPlayer) window.currentPlayer.attachedEmail = em; window.updateGoogleAccountUI?.(em); } }).catch(() => {});
     window.updateAccountLoginUI?.();
     renderNicknameBlock();
     // подтягиваем свежую запись — статус заявки на никнейм (и сам
@@ -6159,6 +6161,25 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
     // приём), "@" в ключах разрешён, трогать не нужно
     return email.trim().toLowerCase().replace(/\./g, ',');
   }
+  // «Сейф» почт: почты в базе лежат только зашифрованными, поиск и привязку делает Worker (/email/*).
+  // Если Worker недоступен (сеть, сбой) — возвращаем null, и вызывающий код работает по-старому, напрямую через базу.
+  const EMAIL_GW = 'https://battle-role-gateway.tioxsit.workers.dev';
+  async function emailGw(op, payload) {
+    try {
+      const res = await fetch(EMAIL_GW + '/email/' + op, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const body = await res.json().catch(() => null);
+      return { status: res.status, body };
+    } catch (e) { return null; }
+  }
+  window.emailGw = emailGw;
+  // Своя почта человека для показа в настройках (в базе её больше нет открытым текстом). Только из Telegram: личность — по подписи.
+  async function loadOwnEmail() {
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData) return null;
+    const r = await emailGw('get', { initData });
+    return r && r.status === 200 && r.body && typeof r.body.email === 'string' ? r.body.email : null;
+  }
+  window.loadOwnEmail = loadOwnEmail;
   function updateGoogleAccountUI(email) {
     const valEl = document.getElementById('settings-google-val');
     if (!valEl) return;
@@ -6368,8 +6389,22 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
       if (raw.includes('@') && !raw.startsWith('@')) {
         // 2. email
         btn.textContent = 'Ищем аккаунт…';
-        const linkSnap = await db.ref('emailLogins/' + emailToKey(raw)).once('value');
-        targetTelegramId = linkSnap.val();
+        const gw = await emailGw('lookup', { email: raw });
+        if (gw && gw.status === 429) {
+          statusEl.style.display = 'block';
+          statusEl.style.color = 'var(--live)';
+          statusEl.textContent = 'Слишком много попыток. Подождите минуту.';
+          btn.disabled = false;
+          btn.textContent = ids.defaultText;
+          return;
+        }
+        if (gw && gw.status === 200 && gw.body && 'telegramId' in gw.body) {
+          targetTelegramId = gw.body.telegramId;
+        } else {
+          // Worker не ответил — по-старому, напрямую через базу
+          const linkSnap = await db.ref('emailLogins/' + emailToKey(raw)).once('value');
+          targetTelegramId = linkSnap.val();
+        }
         if (!targetTelegramId) {
           statusEl.style.display = 'block';
           statusEl.style.color = 'var(--live)';
@@ -6443,18 +6478,37 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
     btn.textContent = 'Привязываем…';
     statusEl.style.display = 'none';
     try {
-      const emailKey = emailToKey(email);
-      const existingSnap = await db.ref('emailLogins/' + emailKey).once('value');
-      const existingTelegramId = existingSnap.val();
-      if (existingTelegramId && existingTelegramId !== telegramId) {
+      const initData = window.Telegram?.WebApp?.initData;
+      const gw = initData ? await emailGw('attach', { initData, email }) : null;
+      if (gw && gw.status === 409) {
         statusEl.style.display = 'block';
         statusEl.style.color = 'var(--live)';
         statusEl.textContent = 'Эта почта уже привязана к другому аккаунту.';
         return;
       }
-      await db.ref('emailLogins/' + emailKey).set(telegramId);
-      await db.ref('users/' + telegramId).update({ attachedEmail: email });
-      if (window.currentPlayer) window.currentPlayer.attachedEmail = email;
+      if (gw && gw.status === 400) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = 'var(--live)';
+        statusEl.textContent = 'Некорректная почта.';
+        return;
+      }
+      if (gw && gw.status === 200 && gw.body && gw.body.ok) {
+        if (window.currentPlayer) window.currentPlayer.attachedEmail = email;
+      } else {
+        // Worker недоступен (или вход не из Telegram) — по-старому, напрямую через базу
+        const emailKey = emailToKey(email);
+        const existingSnap = await db.ref('emailLogins/' + emailKey).once('value');
+        const existingTelegramId = existingSnap.val();
+        if (existingTelegramId && existingTelegramId !== telegramId) {
+          statusEl.style.display = 'block';
+          statusEl.style.color = 'var(--live)';
+          statusEl.textContent = 'Эта почта уже привязана к другому аккаунту.';
+          return;
+        }
+        await db.ref('emailLogins/' + emailKey).set(telegramId);
+        await db.ref('users/' + telegramId).update({ attachedEmail: email });
+        if (window.currentPlayer) window.currentPlayer.attachedEmail = email;
+      }
       window.updateGoogleAccountUI?.(email);
       statusEl.style.display = 'block';
       statusEl.style.color = 'var(--muted)';
@@ -7438,6 +7492,10 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
         accountValEl.textContent = userData.username || userData.playerId || 'PLR-XXXXXX';
       }
       window.updateGoogleAccountUI?.(userData.attachedEmail || null);
+      if (!userData.attachedEmail && window.loadOwnEmail) {
+        // почта в базе больше не лежит открытым текстом — берём свою у Worker
+        window.loadOwnEmail().then((em) => { if (em) { userData.attachedEmail = em; if (window.currentPlayer) window.currentPlayer.attachedEmail = em; window.updateGoogleAccountUI?.(em); } }).catch(() => {});
+      }
     }
     window.applyProfileUser = applyProfileUser; // доступна из любого другого JS-блока на странице (глобальная область видимости)
 
