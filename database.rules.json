@@ -135,8 +135,14 @@
     },
     "emailLogins": {
       ".read": false,
-      "$key": {
-        ".read": true
+      "$any": {
+        ".validate": false
+      }
+    },
+    "vaultEmail": {
+      ".read": false,
+      "$any": {
+        ".validate": false
       }
     },
     "usernames": {

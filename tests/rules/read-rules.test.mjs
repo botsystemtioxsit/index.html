@@ -10,7 +10,7 @@ import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId:'demo-test', database:{ host:'127.0.0.1', port:9000, rules: fs.readFileSync(process.env.RULES_FILE || 'database.rules.json','utf8') } });
 await env.withSecurityRulesDisabled(async (c)=>{ await c.database().ref('/').set({
   users:{'100':{playerId:'PLR-1',role:'user',points:1000,firstName:'A'}, 'guest_x':{playerId:'PLR-2',role:'user'}},
-  accessTokens:{tok1:{label:'t'}}, emailLogins:{e1:'100'}, usernames:{bob:'100'}, devicePairings:{ABC234:{status:'pending'}},
+  accessTokens:{tok1:{label:'t'}}, emailLogins:{e1:'100'}, vaultEmail:{meta:{done:true,phase:'users'},idx:{h1:'gv1.d1.AAAA.BBBB'},users:{'100':'gv1.d1.CCCC.DDDD'}}, usernames:{bob:'100'}, devicePairings:{ABC234:{status:'pending'}},
   owners:{'100':'uidX'}, googleLinks:{x:'y'}, resetConfirmations:{r:{code:1}}, assistantRequests:{a:{messages:1}},
   config:{maintenanceMode:false, closedBeta:false}, errorReports:{e:{m:1}}, logs:{l1:{a:1}}, presence:{'100':true},
   videochat:{communities:{'-1':{joinCode:'ZZZ111'}}}, clans:{c1:{name:'x'}}, battles:{b1:{hostId:'100'}}, matches:{m1:{finishedAt:1}}, queue:{}, leaderboardNew:{a:1},
@@ -30,14 +30,20 @@ async function w(path, val, expect){ let ok; try{ await anon.ref(path).set(val);
 for (const p of ['users','users/100','logs','presence','config','config/maintenanceMode','errorReports','videochat','videochat/communities','clans','battles','matches','queue','leaderboardNew','deviceTrustRequests']) await r(p,true);
 await q('users','playerId','PLR-1',true); await q('users','role','user',true); await q('videochat/communities','joinCode','ZZZ111',true);
 // точечное чтение
-for (const p of ['accessTokens/tok1','emailLogins/e1','usernames/bob','devicePairings/ABC234']) await r(p,true);
+for (const p of ['accessTokens/tok1','usernames/bob','devicePairings/ABC234']) await r(p,true);
+// почты (emailLogins) и сейф (vaultEmail) закрыты целиком, даже по точному ключу: читает и пишет только Worker токеном сервисного аккаунта
+for (const p of ['emailLogins/e1','vaultEmail','vaultEmail/meta','vaultEmail/idx/h1','vaultEmail/users/100']) await r(p,false);
 // списком — закрыто
-for (const p of ['accessTokens','emailLogins','usernames','devicePairings','owners','owners/100','googleLinks','resetConfirmations','assistantRequests','/']) await r(p,false);
+for (const p of ['accessTokens','emailLogins','vaultEmail','usernames','devicePairings','owners','owners/100','googleLinks','resetConfirmations','assistantRequests','/']) await r(p,false);
 // запись, как раньше
-await w('users/100/lastSeen',123,true); await w('emailLogins/e2','100',true); await w('usernames/zed','100',true);
+await w('users/100/lastSeen',123,true); await w('usernames/zed','100',true);
 await w('accessTokens/tok2',{label:'x',createdAt:1,createdBy:'1',permissions:{a:true}},true); await w('devicePairings/ZZZ999',{status:'pending'},true);
 await w('logs/l2',{a:2},true); await w('config/maintenanceMode',true,true); await w('newthing/x',1,true);
 await w('users/100/role','admin',false);   // старое правило сохранилось
+await w('emailLogins/e2','100',false);                         // нельзя записать почту напрямую — только через Worker
+await w('emailLogins/e1','200',false);                         // нельзя подменить чужую привязку
+await w('vaultEmail/idx/h2','gv1.d1.X.Y',false);               // нельзя подсунуть запись в сейф
+await w('vaultEmail/meta/done',false,false);                   // нельзя сбросить признак переноса
 await w('users/100/trustedDevices/k',{a:1},false);
 // транзакция на usernames (как в панели) — нужно чтение по ключу
 let tx; try{ const res=await anon.ref('usernames/newname').transaction(c=>c===null?'100':undefined); tx=res.committed; }catch(e){ tx='ERR '+e.message; } console.log(tx===true?'PASS':'FAIL','transaction usernames/newname',tx); if(tx!==true)fail++;
@@ -116,5 +122,7 @@ await w('mailer/chatLast/-1001234567890',0,false);                              
 await w('mailer/log/2026-11-11/y',{at:1,ok:true},false);                                        // нельзя писать в журнал
 // ИЗВЕСТНОЕ ОГРАНИЧЕНИЕ (как у chatAdmin и gatewayBlocks): .validate на удаление не действует — стереть можно, если знаешь точный путь (номер рассылки случайный).
 await w('mailer/campaigns/cabc123456',null,true);
+// то же ограничение у emailLogins и vaultEmail: .validate на удаление не действует (стереть можно, зная точный путь); копия базы раз в сутки
+await w('emailLogins/e1',null,true);
 console.log(fail?('FAILED '+fail):'ALL PASS');
 await env.cleanup();
