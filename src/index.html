@@ -5857,13 +5857,14 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
         <a href="privacy.html" target="_blank" rel="noopener" style="display:inline-block; background:none; border:1px solid var(--line); color:var(--muted); font-size:11px; border-radius:8px; padding:4px 10px; text-decoration:none;">Политика конфиденциальности</a>
       </div>
       <div class="version-block">
-        <div class="v-num">MICBATTLE v0.4.61 · бета (LiveKit-ветка)</div>
+        <div class="v-num">MICBATTLE v0.4.62 · бета (LiveKit-ветка)</div>
         Бета-тест · обновлено 21.10.2026<br>
         <span style="font-size:11px;">После боя можно пожаловаться на соперника, если он перешёл грань и унижал по национальности, расе или религии: дискриминация в игре запрещена. Обычные оскорбления в бою — часть игры. Жалобы читают модераторы.</span>
       </div>
       <div style="text-align:center; margin-top:10px;">
         <button id="btn-history-toggle" style="background:none; border:1px solid var(--line); color:var(--muted); font-size:11px; border-radius:8px; padding:4px 10px; cursor:pointer;">Вся история версий</button>
         <div id="version-history-full" style="display:none; text-align:left; font-size:10.5px; color:var(--muted); margin-top:10px; line-height:1.6;">
+          v0.4.62 — Почты больше не хранятся и не читаются напрямую из общей базы: вход по почте и привязка работают только через защищённый сервер. Если сервер не отвечает, игра честно скажет об этом.<br>
           v0.4.60 — Привязанная почта теперь хранится зашифрованной: вход по почте и привязка идут через защищённый сервер, а в общей базе почты открытым текстом больше нет.<br>
           v0.4.59 — Блокировка по устройству: если администрация заблокировала человека везде, его устройство тоже не пускает в игру.<br>
           v0.4.58 — После боя можно пожаловаться на соперника (угрозы, травля, дискриминация, домогательства, спам). Жалобы читают модераторы в админ-панели<br>
@@ -6162,7 +6163,7 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
     return email.trim().toLowerCase().replace(/\./g, ',');
   }
   // «Сейф» почт: почты в базе лежат только зашифрованными, поиск и привязку делает Worker (/email/*).
-  // Если Worker недоступен (сеть, сбой) — возвращаем null, и вызывающий код работает по-старому, напрямую через базу.
+  // Если Worker недоступен (сеть, сбой) — возвращаем null: напрямую через базу почты больше не читаются и не пишутся (правила закрыты).
   const EMAIL_GW = 'https://battle-role-gateway.tioxsit.workers.dev';
   async function emailGw(op, payload) {
     try {
@@ -6401,9 +6402,13 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
         if (gw && gw.status === 200 && gw.body && 'telegramId' in gw.body) {
           targetTelegramId = gw.body.telegramId;
         } else {
-          // Worker не ответил — по-старому, напрямую через базу
-          const linkSnap = await db.ref('emailLogins/' + emailToKey(raw)).once('value');
-          targetTelegramId = linkSnap.val();
+          // Worker не ответил: напрямую через базу почты больше не читаются (правила закрыты)
+          statusEl.style.display = 'block';
+          statusEl.style.color = 'var(--live)';
+          statusEl.textContent = 'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.';
+          btn.disabled = false;
+          btn.textContent = ids.defaultText;
+          return;
         }
         if (!targetTelegramId) {
           statusEl.style.display = 'block';
@@ -6495,19 +6500,11 @@ sudo apt-get install -y libfuse2 || sudo apt-get install -y libfuse2t64</code></
       if (gw && gw.status === 200 && gw.body && gw.body.ok) {
         if (window.currentPlayer) window.currentPlayer.attachedEmail = email;
       } else {
-        // Worker недоступен (или вход не из Telegram) — по-старому, напрямую через базу
-        const emailKey = emailToKey(email);
-        const existingSnap = await db.ref('emailLogins/' + emailKey).once('value');
-        const existingTelegramId = existingSnap.val();
-        if (existingTelegramId && existingTelegramId !== telegramId) {
-          statusEl.style.display = 'block';
-          statusEl.style.color = 'var(--live)';
-          statusEl.textContent = 'Эта почта уже привязана к другому аккаунту.';
-          return;
-        }
-        await db.ref('emailLogins/' + emailKey).set(telegramId);
-        await db.ref('users/' + telegramId).update({ attachedEmail: email });
-        if (window.currentPlayer) window.currentPlayer.attachedEmail = email;
+        // Worker недоступен или вход не из Telegram: напрямую через базу почты больше не пишутся (правила закрыты)
+        statusEl.style.display = 'block';
+        statusEl.style.color = 'var(--live)';
+        statusEl.textContent = initData ? 'Не удалось связаться с сервером. Попробуйте ещё раз.' : 'Привязать почту можно только внутри Telegram.';
+        return;
       }
       window.updateGoogleAccountUI?.(email);
       statusEl.style.display = 'block';
