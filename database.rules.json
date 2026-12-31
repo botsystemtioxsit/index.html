@@ -265,6 +265,18 @@
         ".validate": false
       }
     },
+    "recorders": {
+      ".read": false,
+      "$any": {
+        ".validate": false
+      }
+    },
+    "recorderReports": {
+      ".read": false,
+      "$any": {
+        ".validate": false
+      }
+    },
     "videochatKeeper": {
       ".read": true,
       "$any": {
