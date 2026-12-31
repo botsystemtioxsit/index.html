@@ -18,6 +18,7 @@ await env.withSecurityRulesDisabled(async (c)=>{ await c.database().ref('/').set
   chatAdmin:{'-1001234567890':{meta:{enabled:true,title:'Чат'},daily:{'2026-11-11':{joins:1}}}, _owners:{'700':{'-1001234567890':{title:'Чат'}}}},
   appGrants:{'200':{chats:true}},
   videochatKeeper:{enabled:true,chats:{'-1001234567890':{at:1}}},
+  recorders:{'aaaabbbbccccdddd':{h:'0'.repeat(64),name:'Ноутбук',at:1}}, recorderReports:{'aaaabbbbccccdddd':{at:1,state:'ok',lines:['строка журнала']}},
   mailer:{bots:{'111111111':{username:'helper_bot',enc:'v1.AAAA.BBBB'}}, campaigns:{cabc123456:{name:'Анонсы',status:'paused',chats:{'-1001234567890':{title:'Чат'}},senders:{main:true},variants:{v0:{text:'Привет'}}}}, chatLast:{'-1001234567890':1}, log:{'2026-11-11':{x:{at:1,ok:true}}}},
   gatewayAccounts:{aaaaaaaaaaaaaaaaaaaaaaaa:{name:'Alex',createdAt:1,lastSeen:2,termsV:1}}, gatewayBlocks:{bbbbbbbbbbbbbbbbbbbbbbbb:{at:1,reason:'x',by:'1'}}, gatewayBlockedDevices:{cccccccccccccccccccccccccccccccc:{at:1,reason:'x',by:'1'}}
 }); });
@@ -120,6 +121,13 @@ await w('mailer/bots/111111111/enc','v1.x.y',false);                            
 await w('mailer/pairs/main_-1001234567890',{fails:0},false);                                    // нельзя править здоровье пар
 await w('mailer/chatLast/-1001234567890',0,false);                                              // нельзя сбросить паузу между отправками
 await w('mailer/log/2026-11-11/y',{at:1,ok:true},false);                                        // нельзя писать в журнал
+// Ghost Shell Recorder в Терминале: хеш ключа связи и последние строки журнала. Не читается никак (в журнале бывают названия чатов), клиент ничего
+// не пишет: отчёты принимает Worker, проверив ключ, и пишет их токеном сервисного аккаунта.
+for (const p of ['recorders','recorders/aaaabbbbccccdddd','recorders/aaaabbbbccccdddd/h','recorderReports','recorderReports/aaaabbbbccccdddd','recorderReports/aaaabbbbccccdddd/lines']) await r(p,false);
+await w('recorders/eeeeffff00001111',{h:'1'.repeat(64),name:'Чужой',at:1},false);                    // нельзя подсунуть свой ключ связи
+await w('recorders/aaaabbbbccccdddd/h','2'.repeat(64),false);                                    // нельзя подменить хеш чужого ключа
+await w('recorderReports/aaaabbbbccccdddd',{at:2,state:'подделка',lines:['x']},false);            // нельзя подделать отчёт
+await w('recorderReports/aaaabbbbccccdddd/lines/0','x',false);
 // ИЗВЕСТНОЕ ОГРАНИЧЕНИЕ (как у chatAdmin и gatewayBlocks): .validate на удаление не действует — стереть можно, если знаешь точный путь (номер рассылки случайный).
 await w('mailer/campaigns/cabc123456',null,true);
 // то же ограничение у emailLogins и vaultEmail: .validate на удаление не действует (стереть можно, зная точный путь); копия базы раз в сутки
